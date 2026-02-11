@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#075e54">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Time Pass</title>
+    
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIlRpbWUgUGFzcyIsCiAgInNob3J0X25hbWUiOiAiVGltZVBhc3MiLAogICJzdGFydF91cmwiOiAiLiIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgImJhY2tncm91bmRfY29sb3IiOiAiIzA3NWU1NCIsCiAgInRoZW1lX2NvbG9yIjogIiMwNzVlNTQiLAogICJpY29ucyI6IFsgeyAic3JjIjogImh0dHBzOi8vY2RuLWljb25zL3BuZy81MTIvMzYwNy8zNjA3NDQ0LnBuZyIsICJzaXplcyI6ICI1MTJ4NTEyIiwgInR5cGUiOiAiaW1hZ2UvcG5nIiB9IF0KfQ==">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto; background-color: #f0f2f5; user-select: none; -webkit-tap-highlight-color: transparent; }
+        .wa-dark { background-color: #075e54; }
+        .wa-light { background-color: #25d366; }
+        .chat-bg { background: #e5ddd5 url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); }
+        .bubble-me { background-color: #dcf8c6; align-self: flex-end; border-radius: 10px 0 10px 10px; border: 0.5px solid #c0e0a0; }
+        .bubble-you { background-color: #ffffff; align-self: flex-start; border-radius: 0 10px 10px 10px; border: 0.5px solid #ddd; }
+        .call-active { animation: ring 1.5s infinite; }
+        @keyframes ring { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <div id="login-scr" class="fixed inset-0 wa-dark z-[9999] flex flex-col items-center justify-center p-8 text-white">
+        <div class="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mb-6 border border-white/20">
+            <span class="text-5xl">⏳</span>
+        </div>
+        <h1 class="text-5xl font-black italic text-yellow-400 mb-2">Time Pass</h1>
+        <p class="text-[10px] opacity-60 uppercase tracking-widest mb-10">Premium Real-Time Voice</p>
+        <input type="text" id="my-name" class="w-full max-w-xs p-5 rounded-2xl text-black text-center font-bold outline-none shadow-2xl" placeholder="আপনার নাম লিখুন">
+        <button onclick="login()" class="mt-8 bg-white text-[#075e54] px-16 py-4 rounded-full font-black text-xl shadow-xl active:scale-95 transition">প্রবেশ করুন</button>
+        <button onclick="adminLogin()" class="mt-20 opacity-10 text-[10px]">ADMIN CONSOLE</button>
+    </div>
+
+    <div id="main-app" class="hidden flex flex-col h-full bg-white">
+        <header class="wa-dark text-white p-4 flex justify-between items-center shadow-lg shrink-0">
+            <h2 class="text-2xl font-black italic tracking-tighter text-yellow-400">Time Pass</h2>
+            <div class="flex items-center gap-3">
+                <div id="online-stat" class="w-3 h-3 bg-green-400 rounded-full shadow-[0_0_8px_#4ade80]"></div>
+                <button id="install-btn" class="hidden bg-white/20 px-3 py-1 rounded-full text-[10px] font-bold">INSTALL</button>
+            </div>
+        </header>
+        <div id="user-list" class="flex-1 overflow-y-auto divide-y bg-gray-50"></div>
+    </div>
+
+    <div id="sos-btn" onclick="openSOS()" class="hidden fixed bottom-24 right-6 w-14 h-14 bg-red-600 rounded-full flex items-center justify-center text-white shadow-2xl z-[1000] border-2 border-white text-2xl animate-bounce">🆘</div>
+
+    <div id="chat-win" class="fixed inset-0 z-[500] flex flex-col hidden chat-bg">
+        <header class="wa-dark text-white p-3 flex items-center gap-3 shrink-0">
+            <button onclick="closeChat()" class="text-2xl ml-1">←</button>
+            <div class="flex-1 overflow-hidden">
+                <p id="chat-user" class="font-bold text-lg truncate"></p>
+                <p id="chat-meta" class="text-[10px] opacity-60 font-bold uppercase tracking-widest">Online</p>
+            </div>
+            <button onclick="checkCall()" class="p-3 bg-white/10 rounded-full active:bg-white/20">📞</button>
+        </header>
+        <div id="msg-container" class="flex-1 overflow-y-auto p-4 flex flex-col gap-2"></div>
+        <footer class="p-2 bg-[#f0f2f5] flex items-center gap-2 border-t">
+            <label class="p-2 cursor-pointer"><input type="file" id="media-pick" class="hidden" accept="image/*,video/*" onchange="sendMedia()">📎</label>
+            <input type="text" id="msg-input" class="flex-1 p-3 rounded-xl bg-white outline-none shadow-sm text-sm" placeholder="মেসেজ লিখুন...">
+            <button onclick="sendText()" class="wa-dark text-white w-12 h-11 rounded-xl flex items-center justify-center shadow-md">➤</button>
+        </footer>
+    </div>
+
+    <div id="call-scr" class="fixed inset-0 wa-dark z-[9000] hidden flex flex-col items-center justify-center text-white transition-all">
+        <div class="w-32 h-32 bg-white/10 rounded-full flex items-center justify-center text-6xl font-black text-yellow-400 mb-10 border-2 border-white/10 call-active">T</div>
+        <h1 id="call-name" class="text-4xl font-black mb-1">User</h1>
+        <p id="call-status" class="text-xs opacity-60 tracking-widest mb-16 uppercase font-bold">Connecting...</p>
+        <div class="flex gap-10">
+            <button onclick="mute()" id="mute-btn" class="bg-white/10 w-16 h-16 rounded-full flex items-center justify-center text-2xl border border-white/10">🎤</button>
+            <button id="ans-btn" class="bg-green-500 w-24 h-24 rounded-full hidden items-center justify-center text-4xl shadow-2xl">✔</button>
+            <button onclick="endCall()" class="bg-red-500 w-20 h-20 rounded-full flex items-center justify-center text-3xl shadow-2xl">✖</button>
+        </div>
+        <audio id="ring" loop src="https://www.soundjay.com/phone/telephone-ring-03a.mp3"></audio>
+        <audio id="voice-stream" autoplay playsinline></audio>
+    </div>
+
+    <div id="sos-scr" class="fixed inset-0 z-[8000] bg-white hidden flex flex-col">
+        <header class="bg-red-600 text-white p-4 flex items-center gap-4">
+            <button onclick="closeSOS()" class="text-2xl">←</button>
+            <p class="font-bold">Subscription & Activation</p>
+        </header>
+        <div id="sos-logs" class="flex-1 overflow-y-auto p-4 chat-bg flex flex-col gap-2"></div>
+        <div id="qr-box" class="p-4 bg-yellow-50 border-t hidden text-center shadow-inner">
+            <p class="text-[11px] font-black text-red-600 mb-3 uppercase italic">Scan to Pay 100 TK for 12H - Upload Screenshot Below</p>
+            <img id="qr-display" class="w-48 h-48 mx-auto border-4 border-white shadow-xl rounded-2xl">
+        </div>
+        <div class="p-3 bg-gray-100 flex items-center gap-3 border-t">
+            <label class="p-4 bg-white rounded-2xl shadow-sm cursor-pointer"><input type="file" id="proof-pick" class="hidden" accept="image/*" onchange="sendProof()">📷</label>
+            <input type="text" id="sos-text" class="flex-1 p-3.5 rounded-2xl border-none outline-none text-sm shadow-sm" placeholder="অ্যাডমিনকে মেসেজ দিন...">
+            <button onclick="sendSOS()" class="bg-red-600 text-white px-6 py-3 rounded-2xl font-bold">➤</button>
+        </div>
+    </div>
+
+    <div id="admin-win" class="fixed inset-0 bg-white z-[9999] hidden flex flex-col">
+        <header class="bg-black text-white p-4 flex justify-between items-center">
+            <h2 class="font-black italic text-yellow-400">TIME PASS ADMIN</h2>
+            <button onclick="this.parentElement.parentElement.classList.add('hidden')" class="text-xl">✖</button>
+        </header>
+        <div class="p-4 bg-gray-200 flex flex-col gap-3">
+            <div class="flex gap-2">
+                <button onclick="tab('u')" class="flex-1 bg-white p-3 text-[10px] font-bold rounded-lg shadow-sm">USERS</button>
+                <button onclick="tab('s')" class="flex-1 bg-white p-3 text-[10px] font-bold rounded-lg shadow-sm">REQUESTS</button>
+                <button onclick="createFem()" class="flex-1 bg-blue-600 text-white p-3 text-[10px] font-bold rounded-lg shadow-sm">CREATE SRani 143</button>
+            </div>
+            <input type="file" onchange="upQR(this)" class="text-[10px] bg-white p-2 rounded">
+        </div>
+        <div id="tab-u" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+        <div id="tab-s" class="flex-1 overflow-y-auto p-4 space-y-3 hidden"></div>
+    </div>
+
+    <script>
+        // --- CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyDb6B5ApA4W-wwk9tuoyl2rBkxpUideN2s",
+            authDomain: "business-mart-ce95b.firebaseapp.com",
+            projectId: "business-mart-ce95b",
+            storageBucket: "business-mart-ce95b.firebasestorage.app",
+            messagingSenderId: "170861890839",
+            appId: "1:170861890839:web:a4b5f76880e451f4533b52",
+            measurementId: "G-MPWRDJSKY0"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let myName = "", activePartner = "", pc, stream, micStatus = true;
+        const rtc = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+        // --- CORE ---
+        function login() {
+            myName = document.getElementById('my-name').value.trim();
+            if(!myName) return;
+            
+            // Check for 12H Expiry
+            db.ref('users/' + myName).once('value', s => {
+                const d = s.val();
+                if(d && d.expiry && Date.now() > d.expiry && d.type !== 'permanent') {
+                    db.ref('users/' + myName).update({ plan: 'free', expiry: null });
+                }
+            });
+
+            db.ref('users/' + myName).update({ name: myName, online: true, plan: (myName === 'SRani 143' ? 'active' : 'free') });
+            db.ref('users/' + myName + '/online').onDisconnect().set(false);
+            
+            document.getElementById('login-scr').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            document.getElementById('sos-btn').classList.remove('hidden');
+            loadList(); listenSignals();
+        }
+
+        function loadList() {
+            db.ref('users').on('value', snap => {
+                const box = document.getElementById('user-list'); box.innerHTML = "";
+                snap.forEach(u => {
+                    if(u.key === myName) return;
+                    const d = u.val();
+                    const el = document.createElement('div');
+                    el.className = "p-4 flex items-center gap-4 active:bg-gray-100 cursor-pointer border-b border-gray-100";
+                    el.innerHTML = `<div class="w-14 h-14 wa-dark text-white rounded-full flex items-center justify-center font-black text-xl">${d.name[0]}</div>
+                        <div class="flex-1"><p class="font-bold text-gray-800">${d.name}</p><p class="text-[10px] font-black uppercase ${d.online ? 'text-green-500' : 'text-gray-400'}">${d.online ? 'Online' : 'Offline'}</p></div>`;
+                    el.onclick = () => openChat(d.name);
+                    box.appendChild(el);
+                });
+            });
+        }
+
+        // --- CHAT & MEDIA ---
+        function openChat(u) {
+            activePartner = u; document.getElementById('chat-win').classList.remove('hidden');
+            document.getElementById('chat-user').innerText = u;
+            const room = [myName, activePartner].sort().join("_");
+            
+            db.ref('chats/' + room).off();
+            db.ref('chats/' + room).on('value', snap => {
+                const box = document.getElementById('msg-container'); box.innerHTML = "";
+                snap.forEach(s => {
+                    const d = s.val(); const isMe = d.from === myName;
+                    const m = document.createElement('div');
+                    m.className = "p-3 max-w-[85%] relative " + (isMe ? "bubble-me" : "bubble-you");
+                    
+                    let del = (isMe || myName === 'SRani 143') ? `<button onclick="delMsg('${room}','${s.key}')" class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 text-[7px]">X</button>` : "";
+                    
+                    if(d.type === 'text') m.innerHTML = `<p class="text-sm font-medium">${d.msg}</p>${del}`;
+                    else if(d.type === 'img') m.innerHTML = `<img src="${d.msg}" class="rounded-lg w-full"> ${del}`;
+                    else m.innerHTML = `<video src="${d.msg}" controls class="rounded-lg w-full"></video> ${del}`;
+                    
+                    box.appendChild(m);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+        }
+
+        function sendText() {
+            const v = document.getElementById('msg-input').value.trim(); if(!v) return;
+            const room = [myName, activePartner].sort().join("_");
+            db.ref('chats/' + room).push({ from: myName, msg: v, type: 'text' });
+            document.getElementById('msg-input').value = "";
+        }
+
+        function sendMedia() {
+            const f = document.getElementById('media-pick').files[0];
+            const r = new FileReader();
+            r.onload = e => {
+                const room = [myName, activePartner].sort().join("_");
+                db.ref('chats/' + room).push({ from: myName, msg: e.target.result, type: f.type.includes('image') ? 'img' : 'vid' });
+            };
+            r.readAsDataURL(f);
+        }
+
+        function delMsg(room, key) { db.ref('chats/'+room+'/'+key).remove(); }
+
+        // --- REAL-TIME VOICE ---
+        async function checkCall() {
+            const s = await db.ref('users/' + myName).get();
+            const u = s.val();
+            if(u.plan === 'active' || u.type === 'permanent') startCall();
+            else { alert("আপনার ট্রায়াল শেষ। পেমেন্ট করুন।"); openSOS(); }
+        }
+
+        async function startCall() {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            document.getElementById('call-scr').classList.remove('hidden');
+            document.getElementById('call-name').innerText = activePartner;
+            pc = new RTCPeerConnection(rtc);
+            stream.getTracks().forEach(t => pc.addTrack(t, stream));
+            pc.onicecandidate = e => e.candidate && db.ref(`sig/${activePartner}/ice`).push(e.candidate.toJSON());
+            pc.ontrack = e => document.getElementById('voice-stream').srcObject = e.streams[0];
+            const o = await pc.createOffer(); await pc.setLocalDescription(o);
+            db.ref('sig/' + activePartner).set({ from: myName, offer: o, status: 'ringing' });
+
+            db.ref(`sig/${myName}/answer`).on('value', async s => {
+                if(s.val()) {
+                    await pc.setRemoteDescription(new RTCSessionDescription(s.val()));
+                    document.getElementById('call-status').innerText = "LIVE";
+                }
+            });
+            db.ref(`sig/${myName}/ice`).on('child_added', s => s.val() && pc.addIceCandidate(new RTCIceCandidate(s.val())));
+        }
+
+        function listenSignals() {
+            db.ref('sig/' + myName).on('value', async s => {
+                const c = s.val();
+                if(c && c.status === 'ringing') {
+                    document.getElementById('ring').play();
+                    document.getElementById('call-scr').classList.remove('hidden');
+                    document.getElementById('call-name').innerText = c.from;
+                    document.getElementById('ans-btn').classList.remove('hidden');
+                    document.getElementById('ans-btn').onclick = async () => {
+                        document.getElementById('ring').pause();
+                        document.getElementById('ans-btn').classList.add('hidden');
+                        document.getElementById('call-status').innerText = "LIVE";
+                        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        pc = new RTCPeerConnection(rtc);
+                        stream.getTracks().forEach(t => pc.addTrack(t, stream));
+                        pc.onicecandidate = e => e.candidate && db.ref(`sig/${c.from}/ice`).push(e.candidate.toJSON());
+                        pc.ontrack = e => document.getElementById('voice-stream').srcObject = e.streams[0];
+                        await pc.setRemoteDescription(new RTCSessionDescription(c.offer));
+                        const a = await pc.createAnswer(); await pc.setLocalDescription(a);
+                        db.ref(`sig/${c.from}/answer`).set(a);
+                        db.ref(`sig/${myName}/ice`).on('child_added', s => s.val() && pc.addIceCandidate(new RTCIceCandidate(s.val())));
+                    };
+                } else if(!c) endCall();
+            });
+        }
+
+        function endCall() {
+            db.ref('sig/' + myName).remove();
+            if(stream) stream.getTracks().forEach(t => t.stop());
+            document.getElementById('call-scr').classList.add('hidden');
+            document.getElementById('ring').pause();
+        }
+
+        // --- ACTIVATION & ADMIN ---
+        function openSOS() {
+            document.getElementById('sos-scr').classList.remove('hidden');
+            db.ref('admin/qr').on('value', s => { if(s.val()){ document.getElementById('qr-display').src = s.val(); document.getElementById('qr-box').classList.remove('hidden'); }});
+            db.ref('help/' + myName).on('value', snap => {
+                const box = document.getElementById('sos-logs'); box.innerHTML = "";
+                snap.forEach(s => {
+                    const d = s.val(); const m = document.createElement('div');
+                    m.className = d.from === 'ADMIN' ? "self-start bg-white p-3 rounded-lg shadow-sm border text-xs" : "self-end bg-red-100 p-3 rounded-lg shadow-sm text-xs";
+                    m.innerHTML = d.type === 'img' ? `<img src="${d.msg}" class="w-40 rounded">` : d.msg;
+                    box.appendChild(m);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+        }
+        function sendProof() {
+            const r = new FileReader(); r.onload = e => db.ref('help/' + myName).push({ from: myName, msg: e.target.result, type: 'img' });
+            r.readAsDataURL(document.getElementById('proof-pick').files[0]);
+            alert("Screenshot Sent!");
+        }
+        function sendSOS() {
+            const v = document.getElementById('sos-text').value; if(!v) return;
+            db.ref('help/' + myName).push({ from: myName, msg: v, type: 'text' });
+            document.getElementById('sos-text').value = "";
+        }
+
+        // Admin Logic
+        function adminLogin() { if(prompt("Pass:") === "787648255"){ document.getElementById('admin-win').classList.remove('hidden'); loadAdm(); } }
+        function loadAdm() {
+            db.ref('users').on('value', snap => {
+                const div = document.getElementById('tab-u'); div.innerHTML = "";
+                snap.forEach(u => {
+                    const d = u.val(); const c = document.createElement('div');
+                    c.className = "p-4 bg-gray-50 rounded-xl flex justify-between items-center border";
+                    c.innerHTML = `<div><p class="font-bold text-xs">${u.key}</p><p class="text-[9px]">PLAN: ${d.plan}</p></div>
+                        <div class="flex gap-2"><button onclick="setAct('${u.key}','active')" class="bg-green-600 text-white p-2 rounded text-[8px] font-bold">ACTIVATE 12H</button>
+                        <button onclick="setAct('${u.key}','free')" class="bg-red-600 text-white p-2 rounded text-[8px] font-bold">BLOCK</button></div>`;
+                    div.appendChild(c);
+                });
+            });
+        }
+        function setAct(u, p) {
+            const exp = p === 'active' ? Date.now() + (12 * 60 * 60 * 1000) : null;
+            db.ref('users/' + u).update({ plan: p, expiry: exp }); alert("Updated!");
+        }
+        function upQR(input) { const r = new FileReader(); r.onload = e => db.ref('admin/qr').set(e.target.result); r.readAsDataURL(input.files[0]); }
+        function createFem() { db.ref('users/SRani 143').set({ name: 'SRani 143', type: 'permanent', plan: 'active' }); alert("Permanent ID Created!"); }
+
+        // Helpers
+        function mute() { micStatus = !micStatus; stream.getAudioTracks()[0].enabled = micStatus; document.getElementById('mute-btn').classList.toggle('bg-red-500', !micStatus); }
+        function closeChat() { document.getElementById('chat-win').classList.add('hidden'); }
+        function closeSOS() { document.getElementById('sos-scr').classList.add('hidden'); }
+        function tab(t) { document.getElementById('tab-u').classList.toggle('hidden', t !== 'u'); document.getElementById('tab-s').classList.toggle('hidden', t !== 's'); if(t==='s') loadReq(); }
+        function loadReq() {
+            db.ref('help').on('value', snap => {
+                const div = document.getElementById('tab-s'); div.innerHTML = "";
+                snap.forEach(s => {
+                    const c = document.createElement('div'); c.className = "p-3 bg-blue-50 border rounded flex justify-between items-center";
+                    c.innerHTML = `<span class="text-xs font-bold">${s.key}</span><button onclick="repSOS('${s.key}')" class="text-blue-600 font-bold text-[9px]">VIEW</button>`;
+                    div.appendChild(c);
+                });
+            });
+        }
+        function repSOS(u) { const m = prompt("Reply to " + u); if(m) db.ref('help/' + u).push({ from: 'ADMIN', msg: m, type: 'text' }); }
+
+        // PWA Install
+        let promptEv; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEv = e; document.getElementById('install-btn').classList.remove('hidden'); });
+        document.getElementById('install-btn').onclick = () => promptEv.prompt();
+    </script>
+</body>
+</html>
